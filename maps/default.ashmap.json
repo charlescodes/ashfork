@@ -1,0 +1,19 @@
+{
+	"schema_version": 1,
+	"grid": {
+		"rows": 100,
+		"columns": 150,
+		"side_length": 1.0
+	},
+	"objects": [
+		{
+			"id": "pc_1",
+			"archetype_id": "pc",
+			"cell": {
+				"row": 50,
+				"column": 75
+			},
+			"instance_index": 1
+		}
+	]
+}

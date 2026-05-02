@@ -1,0 +1,19 @@
+# --- DEFAULT IGNORES (Always Ignore) ---
+.godot/
+*.import
+*.uid
+icon.png
+icon.svg
+
+# --- FOLDER TOGGLES ---
+# Comment out a folder to make the AI "see" it.
+# Uncomment a folder to hide it and save tokens.
+
+!./scenes/      # Currently visible
+!./scripts/
+!./src/         # Currently visible
+!./tests/
+
+# --- PROJECT KNOWLEDGE (Always Include) ---
+!README.md
+!project.godot
