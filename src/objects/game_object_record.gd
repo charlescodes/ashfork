@@ -18,6 +18,9 @@ var current_cell: Dictionary = {}
 var instance_index := 0
 var base_yaw_degrees := 0.0
 var rotation_step := 0
+var movable := false
+var blocks_movement := false
+var move_speed_feet_per_second := 0.0
 
 
 static func create(
@@ -35,7 +38,10 @@ static func create(
 	current_cell: Dictionary,
 	instance_index: int,
 	base_yaw_degrees: float = 0.0,
-	rotation_step: int = 0
+	rotation_step: int = 0,
+	movable: bool = false,
+	blocks_movement: bool = false,
+	move_speed_feet_per_second: float = 0.0
 ):
 	var record := new()
 	record.id = id
@@ -53,6 +59,9 @@ static func create(
 	record.instance_index = instance_index
 	record.base_yaw_degrees = base_yaw_degrees
 	record.rotation_step = posmod(rotation_step, ROTATION_STEP_COUNT)
+	record.movable = movable
+	record.blocks_movement = blocks_movement
+	record.move_speed_feet_per_second = move_speed_feet_per_second
 	return record
 
 

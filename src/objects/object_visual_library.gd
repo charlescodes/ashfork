@@ -6,6 +6,7 @@ const VISUAL_MISSING := "missing_visual"
 const SQRT3 := 1.7320508075688772
 
 const WALL_COLOR := Color(0.64, 0.48, 0.30)
+const OBSTACLE_COLOR := Color(0.48, 0.18, 0.12)
 
 var _specs: Dictionary = {}
 
@@ -27,10 +28,21 @@ func _init() -> void:
 		WALL_COLOR
 	)
 	add_box_visual(
+		"wall_medium",
+		Vector3(0.5, 8.0, 1.0 + SQRT3 * 0.5),
+		WALL_COLOR,
+		15.0
+	)
+	add_box_visual(
 		"wall_short",
 		Vector3(0.5, 8.0, SQRT3),
 		WALL_COLOR,
 		90.0
+	)
+	add_box_visual(
+		"obstacle",
+		Vector3(1.6, 3.0, 1.6),
+		OBSTACLE_COLOR
 	)
 	add_box_visual(
 		VISUAL_MISSING,

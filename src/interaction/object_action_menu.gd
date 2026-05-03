@@ -2,6 +2,7 @@ class_name ObjectActionMenu
 extends CanvasLayer
 
 signal rotate_requested(object_id: String)
+signal move_requested(object_id: String)
 
 const ObjectUtilScript := preload("res://src/objects/object_util.gd")
 const UIWindowScript := preload("res://src/ui/ui_window.gd")
@@ -12,6 +13,7 @@ const VIEWPORT_PADDING := 8.0
 var _root: Control
 var _window
 var _rotate_button: Button
+var _move_button: Button
 var _selected_object_id := ""
 var _title_text := ""
 
@@ -29,6 +31,10 @@ func open_for_object(object, cursor_position: Vector2, viewport_size: Vector2) -
 	_selected_object_id = str(ObjectUtilScript.value(object, "id", ""))
 	_title_text = _object_title(object)
 	_window.set_title(_title_text)
+	var can_move := bool(ObjectUtilScript.value(object, "movable", false))
+	_move_button.visible = can_move
+	_window.custom_minimum_size = Vector2(150.0, 132.0 if can_move else 92.0)
+	_window.size = _window.custom_minimum_size
 	_root.visible = true
 	_set_menu_position(cursor_position, viewport_size)
 
@@ -72,6 +78,13 @@ func _ensure_ui() -> void:
 	_rotate_button.pressed.connect(Callable(self, "_on_rotate_pressed"))
 	content.add_child(_rotate_button)
 
+	_move_button = Button.new()
+	_move_button.text = "Move"
+	_move_button.custom_minimum_size = Vector2(120.0, 32.0)
+	_move_button.visible = false
+	_move_button.pressed.connect(Callable(self, "_on_move_pressed"))
+	content.add_child(_move_button)
+
 
 func _set_menu_position(cursor_position: Vector2, viewport_size: Vector2) -> void:
 	var menu_size: Vector2 = _window.custom_minimum_size
@@ -88,6 +101,12 @@ func _set_menu_position(cursor_position: Vector2, viewport_size: Vector2) -> voi
 func _on_rotate_pressed() -> void:
 	if _selected_object_id != "":
 		rotate_requested.emit(_selected_object_id)
+	close_menu()
+
+
+func _on_move_pressed() -> void:
+	if _selected_object_id != "":
+		move_requested.emit(_selected_object_id)
 	close_menu()
 
 

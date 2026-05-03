@@ -73,7 +73,7 @@ static func format_controls_panel() -> String:
 	text += "Controls\n"
 	text += "; debug menu | Ctrl+M map | ' cycle inspector/interact/paint | RMB drag pan\n"
 	text += "Shift=half pan | +/- pitch | [ ] height | ESC quit\n"
-	text += "interact: LMB object menu | paint: , . brush | U/O rotate | Ctrl+LMB place"
+	text += "interact: LMB object menu, Rotate/Move | paint: , . brush | U/O rotate | Ctrl+LMB place"
 	return text
 
 
@@ -123,7 +123,7 @@ static func _format_interact_details(interaction_snapshot: Dictionary) -> String
 	text += "selected: %s\n" % selected_name
 	if selected_id != "":
 		text += "selected id: %s\n" % selected_id
-	text += "controls: LMB object menu"
+	text += "controls: LMB object menu, Rotate/Move"
 	return text
 
 

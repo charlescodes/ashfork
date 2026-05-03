@@ -32,6 +32,14 @@ func configure_grid(rows_value: int, columns_value: int, side_length_value: floa
 	grid_center = grid_center_value
 
 
+func set_object_world_position(object_id: String, world_position: Vector3) -> void:
+	var view: Node3D = _views_by_id.get(object_id, null)
+	if view == null:
+		return
+
+	view.call("set_world_position", world_position)
+
+
 func _upsert_object_view(object) -> void:
 	var object_id: String = str(ObjectUtilScript.value(object, "id", ""))
 	var view: Node3D = _views_by_id.get(object_id, null)

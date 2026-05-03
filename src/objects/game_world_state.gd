@@ -121,6 +121,30 @@ func get_cell_occupants(cell: Dictionary):
 	return occupants
 
 
+func can_move_object(object_id: String) -> bool:
+	var object = get_object(object_id)
+	if object == null:
+		return false
+
+	return bool(ObjectUtilScript.value(object, "movable", false))
+
+
+func get_blocking_occupants(cell: Dictionary, ignored_object_id: String = "") -> Array:
+	var blockers: Array = []
+	for occupant in get_cell_occupants(cell):
+		var object_id := str(ObjectUtilScript.value(occupant, "id", ""))
+		if ignored_object_id != "" and object_id == ignored_object_id:
+			continue
+		if bool(ObjectUtilScript.value(occupant, "blocks_movement", false)):
+			blockers.append(occupant)
+
+	return blockers
+
+
+func is_cell_blocked(cell: Dictionary, ignored_object_id: String = "") -> bool:
+	return not get_blocking_occupants(cell, ignored_object_id).is_empty()
+
+
 func paint_current_brush(cell: Dictionary):
 	var brush = get_active_brush()
 	if brush == null or cell.is_empty():

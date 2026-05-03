@@ -8,9 +8,10 @@ Ashfork is a Fallout 2 spiritual successor built in Godot 4.4. This README stays
 - Grid is `100 x 150`, with `1 ft` hex sides and `1 in` black strokes
 - Hex Tile Inspector mode focuses the cell under the cursor and shows the hex plus occupant list
 - Startup loads [maps/default.ashmap.json](/home/chj/projects/ashfork/maps/default.ashmap.json), currently a one-PC map
-- PC, NPC, long wall, and short wall archetypes are paintable hex occupants backed by an object visual library
+- PC, NPC, long wall, medium wall, short wall, and obstacle archetypes are paintable hex occupants backed by an object visual library
 - `'` cycles game modes: Hex Tile Inspector -> Interact -> Paint
-- Interact mode uses `LMB` on a painted object to open a cursor menu; `Rotate` turns the object clockwise once and closes the menu
+- Interact mode uses `LMB` on a painted object to open a cursor menu; `Rotate` turns the object clockwise once and `Move` starts PC/NPC destination targeting
+- Move targeting previews a yellow hex-center path around walls/obstacles, then animates at `3 mph` (`4.4 ft/sec`)
 - `Ctrl + LMB` paints the selected brush onto the focused hex while in paint mode
 - `,` and `.` cycle the brush palette while in paint mode
 - `U` and `O` rotate the active paint placement through six hex-relative orientations
@@ -29,6 +30,7 @@ Ashfork is a Fallout 2 spiritual successor built in Godot 4.4. This README stays
 - [src/debug/debug_overlay.gd](/home/chj/projects/ashfork/src/debug/debug_overlay.gd): semicolon debug launcher and togglable windows
 - [src/debug/debug_overlay_formatter.gd](/home/chj/projects/ashfork/src/debug/debug_overlay_formatter.gd): debug window text formatting
 - [src/interaction/object_interaction_controller.gd](/home/chj/projects/ashfork/src/interaction/object_interaction_controller.gd): object picking, selected-object state, and pick-contention warnings
+- [src/pathing/hex_pathfinder.gd](/home/chj/projects/ashfork/src/pathing/hex_pathfinder.gd): cell-based A* pathfinding over the offset hex grid
 - [src/objects/game_object_archetype_catalog.gd](/home/chj/projects/ashfork/src/objects/game_object_archetype_catalog.gd): reusable object definitions used by brushes and map loading
 - [src/objects/object_visual_library.gd](/home/chj/projects/ashfork/src/objects/object_visual_library.gd): generated visual specs for object rendering, preview bounds, and interaction bounds
 - [src/objects/game_world_state.gd](/home/chj/projects/ashfork/src/objects/game_world_state.gd): object occupancy, brush selection, paint/move logic
@@ -46,6 +48,7 @@ Ashfork is a Fallout 2 spiritual successor built in Godot 4.4. This README stays
 - `src/map`: grid math/view plus map save/load UI and codecs
 - `src/modes`: first-class mode cycling
 - `src/objects`: world object records, catalog, state, and rendering
+- `src/pathing`: hex-grid pathfinding
 - `src/paint`: brush palette, paint preview, and paint-specific mesh helpers
 - `src/ui`: shared window chrome
 
@@ -63,6 +66,7 @@ Run:
 - Hex focus is drawn by `HexInteractionOverlay`, separate from the base grid, so later movement/path overlays have a home.
 - The PC is a singleton brush target. NPCs are instance-based.
 - Map files store object instances by `archetype_id`, hex coordinates, and paint rotation; archetype data stays in code for now.
+- PC/NPC are movable; walls and obstacles block movement. PC/NPC do not block pathfinding yet.
 - Generated box visuals are only the first object-library render kind; the library is expected to grow.
 - Object interaction currently uses `Area3D + CollisionShape3D + BoxShape3D` as invisible physics picking bounds. Revisit this after more Godot physics-picking experience.
 - If multiple object picks are effectively tied, the picker logs a Godot console warning and selects the nearest deterministic object.

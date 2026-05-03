@@ -13,6 +13,9 @@ var interaction_bounds_size := Vector3.ONE
 var color := Color.WHITE
 var base_yaw_degrees := 0.0
 var rotation_step := 0
+var movable := false
+var blocks_movement := false
+var move_speed_feet_per_second := 0.0
 
 
 static func create(
@@ -27,7 +30,10 @@ static func create(
 	interaction_bounds_size: Vector3,
 	color: Color,
 	base_yaw_degrees: float = 0.0,
-	rotation_step: int = 0
+	rotation_step: int = 0,
+	movable: bool = false,
+	blocks_movement: bool = false,
+	move_speed_feet_per_second: float = 0.0
 ):
 	var brush := new()
 	brush.archetype_id = archetype_id
@@ -42,4 +48,7 @@ static func create(
 	brush.color = color
 	brush.base_yaw_degrees = base_yaw_degrees
 	brush.rotation_step = rotation_step
+	brush.movable = movable
+	brush.blocks_movement = blocks_movement
+	brush.move_speed_feet_per_second = move_speed_feet_per_second
 	return brush

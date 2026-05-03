@@ -9,10 +9,13 @@ const GameWorldStateScript := preload("res://src/objects/game_world_state.gd")
 const HexInteractionOverlayScript := preload("res://src/interaction/hex_interaction_overlay.gd")
 const HexGridMath := preload("res://src/map/hex_grid_math.gd")
 const HexGridViewScript := preload("res://src/map/hex_grid_view.gd")
+const HexPathfinderScript := preload("res://src/pathing/hex_pathfinder.gd")
+const InteractionPromptOverlayScript := preload("res://src/interaction/interaction_prompt_overlay.gd")
 const MapFileStoreScript := preload("res://src/map/map_file_store.gd")
 const MapMenuScript := preload("res://src/map/map_menu.gd")
 const ObjectActionMenuScript := preload("res://src/interaction/object_action_menu.gd")
 const ObjectInteractionControllerScript := preload("res://src/interaction/object_interaction_controller.gd")
+const ObjectMovementControllerScript := preload("res://src/objects/object_movement_controller.gd")
 const ObjectUtilScript := preload("res://src/objects/object_util.gd")
 const PaintPreviewViewScript := preload("res://src/paint/paint_preview_view.gd")
 const WorldObjectLayerScript := preload("res://src/objects/world_object_layer.gd")
@@ -30,12 +33,18 @@ var _hex_overlay
 var _interaction_controller
 var _map_menu
 var _mode_controller
+var _movement_controller
 var _object_action_menu
 var _object_layer
 var _preview_view
+var _prompt_overlay
 var _world_environment: WorldEnvironment
 var _dir_light: DirectionalLight3D
 var _focused_cell: Dictionary = {}
+var _move_target_object_id := ""
+var _move_source_cell: Dictionary = {}
+var _move_preview_path: Array = []
+var _last_move_preview_cell: Dictionary = {}
 var _current_map_name := ""
 var _dragging_right := false
 
@@ -49,21 +58,26 @@ func _ready() -> void:
 	_load_default_map()
 	_create_camera()
 	_create_interaction_controller()
+	_create_movement_controller()
 	_create_object_layer()
 	_create_preview()
 	_create_overlay()
 	_create_map_menu()
+	_create_prompt_overlay()
 	_sync_world_objects()
 	_update_focused_cell()
 	_update_overlay()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_update_active_movement(delta)
+
 	if _is_map_menu_visible():
 		_update_overlay()
 		return
 
 	_update_focused_cell()
+	_update_move_target_preview()
 	_update_preview()
 	_update_overlay()
 
@@ -90,6 +104,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var mouse_button := event as InputEventMouseButton
 		if mouse_button.button_index == MOUSE_BUTTON_RIGHT:
 			_dragging_right = mouse_button.pressed
+			return
+
+		if mouse_button.button_index == MOUSE_BUTTON_LEFT and mouse_button.pressed and _is_move_targeting():
+			_handle_move_destination_click()
 			return
 
 		if mouse_button.button_index == MOUSE_BUTTON_LEFT and mouse_button.pressed and mouse_button.ctrl_pressed:
@@ -154,6 +172,16 @@ func _create_interaction_controller() -> void:
 	_interaction_controller = ObjectInteractionControllerScript.new()
 
 
+func _create_movement_controller() -> void:
+	_movement_controller = ObjectMovementControllerScript.new()
+	_movement_controller.configure_grid(
+		_hex_grid.rows,
+		_hex_grid.columns,
+		_hex_grid.side_length,
+		_hex_grid.grid_center
+	)
+
+
 func _create_object_layer() -> void:
 	_object_layer = WorldObjectLayerScript.new()
 	add_child(_object_layer)
@@ -183,6 +211,12 @@ func _create_map_menu() -> void:
 	_map_menu.load_requested.connect(Callable(self, "_on_map_menu_load_requested"))
 	_map_menu.new_requested.connect(Callable(self, "_on_map_menu_new_requested"))
 	_map_menu.close_requested.connect(Callable(self, "_close_map_menu"))
+
+
+func _create_prompt_overlay() -> void:
+	_prompt_overlay = InteractionPromptOverlayScript.new()
+	add_child(_prompt_overlay)
+	_prompt_overlay.hide_prompt()
 
 
 func _handle_key(event: InputEventKey) -> void:
@@ -228,6 +262,10 @@ func _handle_escape() -> void:
 
 	if _is_object_action_menu_visible():
 		_close_object_action_menu()
+		return
+
+	if _is_move_targeting():
+		_cancel_move_targeting()
 		return
 
 	get_tree().quit()
@@ -285,6 +323,8 @@ func _on_map_menu_save_requested(map_name: String) -> void:
 
 func _on_map_menu_load_requested(map_name: String) -> void:
 	_close_object_action_menu()
+	_cancel_move_targeting()
+	_cancel_active_movement()
 	var result := MapFileStoreScript.load_user_map_into_world(
 		map_name,
 		_game_world,
@@ -304,6 +344,8 @@ func _on_map_menu_load_requested(map_name: String) -> void:
 
 func _on_map_menu_new_requested() -> void:
 	_close_object_action_menu()
+	_cancel_move_targeting()
+	_cancel_active_movement()
 	var result := _load_default_map()
 	if not bool(result.get("ok", false)):
 		_map_menu.set_status(str(result.get("error", "Default map load failed.")), true)
@@ -326,6 +368,7 @@ func _toggle_map_menu() -> void:
 func _open_map_menu() -> void:
 	_dragging_right = false
 	_close_object_action_menu()
+	_cancel_move_targeting()
 	_clear_focused_cell()
 	if _preview_view != null:
 		_preview_view.hide_preview()
@@ -370,6 +413,7 @@ func _open_object_action_menu(object, cursor_position: Vector2) -> void:
 	_object_action_menu = ObjectActionMenuScript.new()
 	add_child(_object_action_menu)
 	_object_action_menu.rotate_requested.connect(Callable(self, "_on_object_menu_rotate_requested"))
+	_object_action_menu.move_requested.connect(Callable(self, "_on_object_menu_move_requested"))
 	_object_action_menu.tree_exited.connect(Callable(self, "_on_object_action_menu_tree_exited").bind(_object_action_menu))
 	_object_action_menu.open_for_object(object, cursor_position, get_viewport().get_visible_rect().size)
 
@@ -392,6 +436,16 @@ func _on_object_menu_rotate_requested(object_id: String) -> void:
 		_sync_world_objects()
 
 
+func _on_object_menu_move_requested(object_id: String) -> void:
+	if _movement_controller != null and _movement_controller.is_active():
+		return
+	if _game_world == null or not _game_world.can_move_object(object_id):
+		return
+
+	_object_action_menu = null
+	_begin_move_targeting(object_id)
+
+
 func _on_object_action_menu_tree_exited(menu) -> void:
 	if _object_action_menu == menu:
 		_object_action_menu = null
@@ -401,6 +455,152 @@ func _on_object_action_menu_tree_exited(menu) -> void:
 
 func _is_object_action_menu_visible() -> bool:
 	return _object_action_menu != null and is_instance_valid(_object_action_menu)
+
+
+func _begin_move_targeting(object_id: String) -> void:
+	var object = _game_world.get_object(object_id) if _game_world != null else null
+	if object == null:
+		return
+
+	_move_target_object_id = object_id
+	_move_source_cell = ObjectUtilScript.value(object, "current_cell", {}).duplicate(true)
+	_move_preview_path = []
+	_last_move_preview_cell = {}
+	if _interaction_controller != null:
+		_interaction_controller.select_object(object_id)
+	if _hex_overlay != null:
+		_hex_overlay.clear_path()
+	if _prompt_overlay != null:
+		_prompt_overlay.show_prompt("Select a destination")
+	_sync_focused_cell_overlay()
+	_update_move_target_preview(true)
+
+
+func _cancel_move_targeting(clear_path: bool = true) -> void:
+	_move_target_object_id = ""
+	_move_source_cell = {}
+	_move_preview_path = []
+	_last_move_preview_cell = {}
+	if clear_path and _hex_overlay != null:
+		_hex_overlay.clear_path()
+	if _prompt_overlay != null:
+		_prompt_overlay.hide_prompt()
+	_sync_focused_cell_overlay()
+
+
+func _cancel_active_movement() -> void:
+	if _movement_controller != null:
+		_movement_controller.cancel()
+	if _hex_overlay != null:
+		_hex_overlay.clear_path()
+
+
+func _update_move_target_preview(force: bool = false) -> void:
+	if not _is_move_targeting():
+		return
+
+	if _focused_cell.is_empty():
+		_move_preview_path = []
+		_last_move_preview_cell = {}
+		if _hex_overlay != null:
+			_hex_overlay.clear_path()
+		if _prompt_overlay != null:
+			_prompt_overlay.show_prompt("Select a destination")
+		return
+
+	if not force and _last_move_preview_cell == _focused_cell:
+		return
+
+	_last_move_preview_cell = _focused_cell.duplicate(true)
+	if _cells_equal(_focused_cell, _move_source_cell):
+		_move_preview_path = [_move_source_cell.duplicate(true)]
+		if _hex_overlay != null:
+			_hex_overlay.clear_path()
+		if _prompt_overlay != null:
+			_prompt_overlay.show_prompt("Select a destination")
+		return
+
+	var path: Array = HexPathfinderScript.find_path(
+		_move_source_cell,
+		_focused_cell,
+		_game_world,
+		_move_target_object_id,
+		_hex_grid.rows,
+		_hex_grid.columns
+	)
+	_move_preview_path = path
+	if path.size() > 1:
+		if _hex_overlay != null:
+			_hex_overlay.set_path_cells(path)
+		if _prompt_overlay != null:
+			_prompt_overlay.show_prompt("Select a destination")
+		return
+
+	if _hex_overlay != null:
+		_hex_overlay.clear_path()
+	if _prompt_overlay != null:
+		_prompt_overlay.show_prompt("No path", true)
+
+
+func _handle_move_destination_click() -> void:
+	if not _is_move_targeting() or _focused_cell.is_empty():
+		return
+
+	if _cells_equal(_focused_cell, _move_source_cell):
+		_cancel_move_targeting()
+		return
+
+	_update_move_target_preview(true)
+	if _move_preview_path.size() < 2:
+		if _prompt_overlay != null:
+			_prompt_overlay.show_prompt("No path", true)
+		return
+
+	_start_object_movement(_move_preview_path)
+
+
+func _start_object_movement(path: Array) -> void:
+	var object = _game_world.get_object(_move_target_object_id) if _game_world != null else null
+	if object == null or _movement_controller == null:
+		_cancel_move_targeting()
+		return
+
+	var object_id := _move_target_object_id
+	var render_size: Vector3 = ObjectUtilScript.value(object, "render_size", Vector3.ONE)
+	var speed := float(ObjectUtilScript.value(object, "move_speed_feet_per_second", 0.0))
+	var started: bool = _movement_controller.start(object_id, path, render_size.y, speed)
+	_move_target_object_id = ""
+	_move_source_cell = {}
+	_move_preview_path = []
+	_last_move_preview_cell = {}
+	if _prompt_overlay != null:
+		_prompt_overlay.hide_prompt()
+	_sync_focused_cell_overlay()
+	if not started and _hex_overlay != null:
+		_hex_overlay.clear_path()
+
+
+func _update_active_movement(delta: float) -> void:
+	if _movement_controller == null or not _movement_controller.is_active():
+		return
+
+	var result: Dictionary = _movement_controller.update(delta)
+	var object_id := str(result.get("object_id", ""))
+	if object_id != "" and result.has("position") and _object_layer != null:
+		_object_layer.set_object_world_position(object_id, result.get("position", Vector3.ZERO))
+
+	if bool(result.get("completed", false)):
+		var destination: Dictionary = result.get("destination_cell", {})
+		if object_id != "" and not destination.is_empty() and _game_world != null:
+			_game_world.move_object(object_id, destination)
+			_sync_world_objects()
+		_movement_controller.cancel()
+		if _hex_overlay != null:
+			_hex_overlay.clear_path()
+
+
+func _is_move_targeting() -> bool:
+	return _move_target_object_id != ""
 
 
 func _update_focused_cell() -> void:
@@ -453,7 +653,7 @@ func _sync_focused_cell_overlay() -> void:
 	if _hex_overlay == null:
 		return
 
-	if _focused_cell.is_empty() or not (_is_hex_inspector_mode() or _is_paint_mode()):
+	if _focused_cell.is_empty() or not (_is_hex_inspector_mode() or _is_paint_mode() or _is_move_targeting()):
 		_hex_overlay.clear_focused_cell()
 		return
 
@@ -547,6 +747,7 @@ func _cycle_mode() -> void:
 
 	_mode_controller.cycle_next()
 	_close_object_action_menu()
+	_cancel_move_targeting()
 	_sync_focused_cell_overlay()
 	if not _is_paint_mode() and _preview_view != null:
 		_preview_view.hide_preview()
@@ -562,3 +763,10 @@ func _is_interact_mode() -> bool:
 
 func _is_paint_mode() -> bool:
 	return _mode_controller != null and _mode_controller.is_mode(GameModeControllerScript.MODE_PAINT)
+
+
+func _cells_equal(a: Dictionary, b: Dictionary) -> bool:
+	if a.is_empty() or b.is_empty():
+		return false
+
+	return int(a.get("row", -1)) == int(b.get("row", -2)) and int(a.get("column", -1)) == int(b.get("column", -2))

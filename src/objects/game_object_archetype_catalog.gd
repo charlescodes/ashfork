@@ -6,6 +6,8 @@ const ObjectVisualLibraryScript := preload("res://src/objects/object_visual_libr
 const PaintBrushPaletteScript := preload("res://src/paint/paint_brush_palette.gd")
 const PaintBrushScript := preload("res://src/paint/paint_brush.gd")
 
+const WALK_SPEED_FEET_PER_SECOND := 4.4
+
 var _archetypes: Dictionary = {}
 var _ordered_ids: Array[String] = []
 var _visual_library
@@ -18,28 +20,56 @@ func _init(visual_library = null) -> void:
 		"PC",
 		true,
 		"male",
-		"pc"
+		"pc",
+		true,
+		false,
+		WALK_SPEED_FEET_PER_SECOND
 	)
 	add_archetype(
 		"npc",
 		"NPC",
 		false,
 		"male",
-		"npc"
+		"npc",
+		true,
+		false,
+		WALK_SPEED_FEET_PER_SECOND
 	)
 	add_archetype(
 		"wall_long",
 		"Long Wall",
 		false,
 		"",
-		"wall_long"
+		"wall_long",
+		false,
+		true
+	)
+	add_archetype(
+		"wall_medium",
+		"Medium Wall",
+		false,
+		"",
+		"wall_medium",
+		false,
+		true
 	)
 	add_archetype(
 		"wall_short",
 		"Short Wall",
 		false,
 		"",
-		"wall_short"
+		"wall_short",
+		false,
+		true
+	)
+	add_archetype(
+		"obstacle",
+		"Obstacle",
+		false,
+		"",
+		"obstacle",
+		false,
+		true
 	)
 
 
@@ -48,7 +78,10 @@ func add_archetype(
 	label: String,
 	unique: bool,
 	gender: String,
-	visual_id: String
+	visual_id: String,
+	movable: bool = false,
+	blocks_movement: bool = false,
+	move_speed_feet_per_second: float = 0.0
 ) -> void:
 	if archetype_id == "":
 		return
@@ -62,6 +95,9 @@ func add_archetype(
 		"unique": unique,
 		"gender": gender,
 		"visual_id": visual_id,
+		"movable": movable,
+		"blocks_movement": blocks_movement,
+		"move_speed_feet_per_second": move_speed_feet_per_second,
 	}
 
 
@@ -113,7 +149,11 @@ func create_brush(archetype_id: String):
 		archetype.get("preview_bounds_size", Vector3.ONE),
 		archetype.get("interaction_bounds_size", Vector3.ONE),
 		archetype.get("color", Color.WHITE),
-		float(archetype.get("base_yaw_degrees", 0.0))
+		float(archetype.get("base_yaw_degrees", 0.0)),
+		0,
+		bool(archetype.get("movable", false)),
+		bool(archetype.get("blocks_movement", false)),
+		float(archetype.get("move_speed_feet_per_second", 0.0))
 	)
 
 
@@ -143,7 +183,10 @@ func create_record(
 		current_cell,
 		instance_index,
 		float(archetype.get("base_yaw_degrees", 0.0)),
-		rotation_step
+		rotation_step,
+		bool(archetype.get("movable", false)),
+		bool(archetype.get("blocks_movement", false)),
+		float(archetype.get("move_speed_feet_per_second", 0.0))
 	)
 
 

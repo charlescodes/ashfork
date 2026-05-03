@@ -117,6 +117,55 @@ static func is_cell_in_bounds(cell: Dictionary, rows: int, columns: int) -> bool
 	return row >= 0 and row < rows and column >= 0 and column < columns
 
 
+static func neighbor_cells(cell: Dictionary, rows: int, columns: int) -> Array:
+	if cell.is_empty():
+		return []
+
+	var row := int(cell.get("row", -1))
+	var column := int(cell.get("column", -1))
+	var offsets := [
+		Vector2i(0, -1),
+		Vector2i(0, 1),
+	]
+	if row & 1 == 0:
+		offsets.append_array([
+			Vector2i(-1, -1),
+			Vector2i(-1, 0),
+			Vector2i(1, -1),
+			Vector2i(1, 0),
+		])
+	else:
+		offsets.append_array([
+			Vector2i(-1, 0),
+			Vector2i(-1, 1),
+			Vector2i(1, 0),
+			Vector2i(1, 1),
+		])
+
+	var neighbors: Array = []
+	for offset in offsets:
+		var neighbor := {
+			"row": row + offset.x,
+			"column": column + offset.y,
+		}
+		if is_cell_in_bounds(neighbor, rows, columns):
+			neighbors.append(neighbor)
+
+	return neighbors
+
+
+static func cell_distance(a: Dictionary, b: Dictionary) -> int:
+	if a.is_empty() or b.is_empty():
+		return 0
+
+	var cube_a := _offset_to_cube(a)
+	var cube_b := _offset_to_cube(b)
+	return maxi(
+		absi(cube_a.x - cube_b.x),
+		maxi(absi(cube_a.y - cube_b.y), absi(cube_a.z - cube_b.z))
+	)
+
+
 static func cell_focus_payload(
 	row: int,
 	column: int,
@@ -134,6 +183,15 @@ static func cell_focus_payload(
 		"highlighted": highlighted,
 		"center": centered_cell_center(row, column, rows, columns, side_length, grid_center),
 	}
+
+
+static func _offset_to_cube(cell: Dictionary) -> Vector3i:
+	var row := int(cell.get("row", 0))
+	var column := int(cell.get("column", 0))
+	var x := column - int((float(row) - float(row & 1)) / 2.0)
+	var z := row
+	var y := -x - z
+	return Vector3i(x, y, z)
 
 
 static func _cube_round(x: float, y: float, z: float) -> Vector3i:
