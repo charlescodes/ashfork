@@ -32,7 +32,8 @@ static func format_mode_panel(
 	brush_index: int,
 	brush_count: int,
 	paint_rotation_step: int = 0,
-	paint_yaw_degrees: float = 0.0
+	paint_yaw_degrees: float = 0.0,
+	interaction_snapshot: Dictionary = {}
 ) -> String:
 	var text := ""
 	text += "Mode\n"
@@ -46,7 +47,11 @@ static func format_mode_panel(
 		text += _format_paint_details(brush, brush_index, brush_count, paint_rotation_step, paint_yaw_degrees)
 		return text.strip_edges()
 
-	text += _format_hover_details(cell, occupants)
+	if mode_id == "interact":
+		text += _format_interact_details(interaction_snapshot)
+		return text.strip_edges()
+
+	text += _format_inspector_details(cell, occupants)
 	return text.strip_edges()
 
 
@@ -66,18 +71,18 @@ static func format_world_panel(
 static func format_controls_panel() -> String:
 	var text := ""
 	text += "Controls\n"
-	text += "; debug menu | Ctrl+M map | ' cycle mode | RMB drag pan\n"
+	text += "; debug menu | Ctrl+M map | ' cycle inspector/interact/paint | RMB drag pan\n"
 	text += "Shift=half pan | +/- pitch | [ ] height | ESC quit\n"
-	text += "paint: , . cycle brush | U/O rotate | Ctrl+LMB paint"
+	text += "interact: LMB object menu | paint: , . brush | U/O rotate | Ctrl+LMB place"
 	return text
 
 
-static func _format_hover_details(cell: Dictionary, occupants: Array) -> String:
+static func _format_inspector_details(cell: Dictionary, occupants: Array) -> String:
 	if cell.is_empty():
-		return "hover: none"
+		return "cell focus: none"
 
 	var text := ""
-	text += "hover: row=%d col=%d\n" % [int(cell.get("row", -1)), int(cell.get("column", -1))]
+	text += "cell focus: row=%d col=%d\n" % [int(cell.get("row", -1)), int(cell.get("column", -1))]
 	if occupants.is_empty():
 		text += "occupants: none"
 		return text
@@ -108,6 +113,17 @@ static func _format_paint_details(
 	text += "unique: %s\n" % unique_text
 	text += "rotation: step %d/5 (%.0f deg)\n" % [paint_rotation_step, paint_yaw_degrees]
 	text += "paint controls: , . cycle | U/O rotate | Ctrl+LMB place"
+	return text
+
+
+static func _format_interact_details(interaction_snapshot: Dictionary) -> String:
+	var selected_id := str(interaction_snapshot.get("selected_object_id", ""))
+	var selected_name := str(interaction_snapshot.get("selected_object_name", "none"))
+	var text := ""
+	text += "selected: %s\n" % selected_name
+	if selected_id != "":
+		text += "selected id: %s\n" % selected_id
+	text += "controls: LMB object menu"
 	return text
 
 

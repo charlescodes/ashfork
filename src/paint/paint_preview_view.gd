@@ -3,9 +3,12 @@ extends Node3D
 
 const OutlineMeshBuilderScript := preload("res://src/paint/outline_mesh_builder.gd")
 const ObjectUtilScript := preload("res://src/objects/object_util.gd")
+const ObjectVisualLibraryScript := preload("res://src/objects/object_visual_library.gd")
 
 @export var stroke_thickness := HexGridMath.DEFAULT_STROKE_WIDTH
+@export var preview_alpha := 0.5
 
+var _preview_mesh: MeshInstance3D
 var _edge_nodes: Array[MeshInstance3D] = []
 var _active_brush
 var _arrow_shaft: MeshInstance3D
@@ -17,16 +20,19 @@ func set_preview(brush, world_position: Vector3) -> void:
 		hide_preview()
 		return
 
+	_ensure_preview_mesh(brush)
 	_ensure_edges(brush)
 	_ensure_arrow()
 	_active_brush = brush
 	position = world_position
 	rotation_degrees = Vector3(0.0, _brush_yaw_degrees(brush), 0.0)
-	_apply_arrow(ObjectUtilScript.value(brush, "size", Vector3(2.0, 6.0, 2.0)))
+	_apply_arrow(ObjectUtilScript.value(brush, "preview_bounds_size", Vector3.ONE))
 
 
 func hide_preview() -> void:
 	_active_brush = null
+	if _preview_mesh != null:
+		_preview_mesh.visible = false
 	for edge in _edge_nodes:
 		edge.visible = false
 	if _arrow_shaft != null:
@@ -39,9 +45,34 @@ func clear_rotation() -> void:
 	rotation = Vector3.ZERO
 
 
+func _ensure_preview_mesh(brush) -> void:
+	if _preview_mesh == null:
+		_preview_mesh = MeshInstance3D.new()
+		_preview_mesh.name = "PreviewObject"
+		_preview_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_preview_mesh)
+
+	var render_kind := str(ObjectUtilScript.value(brush, "render_kind", ObjectVisualLibraryScript.RENDER_KIND_BOX_PLACEHOLDER))
+	if render_kind != ObjectVisualLibraryScript.RENDER_KIND_BOX_PLACEHOLDER:
+		push_warning("Unsupported preview render kind '%s'; using box placeholder." % render_kind)
+
+	var box_mesh := BoxMesh.new()
+	box_mesh.size = ObjectUtilScript.value(brush, "render_size", Vector3.ONE)
+	_preview_mesh.mesh = box_mesh
+
+	var material := StandardMaterial3D.new()
+	var color: Color = ObjectUtilScript.value(brush, "color", Color.WHITE)
+	color.a = preview_alpha
+	material.albedo_color = color
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_preview_mesh.material_override = material
+	_preview_mesh.visible = true
+
+
 func _ensure_edges(brush) -> void:
-	var brush_size: Vector3 = ObjectUtilScript.value(brush, "size", Vector3(2.0, 6.0, 2.0))
-	var specs := OutlineMeshBuilderScript.box_edge_specs(brush_size, stroke_thickness)
+	var preview_bounds_size: Vector3 = ObjectUtilScript.value(brush, "preview_bounds_size", Vector3.ONE)
+	var specs := OutlineMeshBuilderScript.box_edge_specs(preview_bounds_size, stroke_thickness)
 	while _edge_nodes.size() < specs.size():
 		var edge := MeshInstance3D.new()
 		edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -6,10 +6,13 @@ const DebugOverlayFormatterScript := preload("res://src/debug/debug_overlay_form
 const DebugOverlayScript := preload("res://src/debug/debug_overlay.gd")
 const GameModeControllerScript := preload("res://src/modes/game_mode_controller.gd")
 const GameWorldStateScript := preload("res://src/objects/game_world_state.gd")
+const HexInteractionOverlayScript := preload("res://src/interaction/hex_interaction_overlay.gd")
 const HexGridMath := preload("res://src/map/hex_grid_math.gd")
 const HexGridViewScript := preload("res://src/map/hex_grid_view.gd")
 const MapFileStoreScript := preload("res://src/map/map_file_store.gd")
 const MapMenuScript := preload("res://src/map/map_menu.gd")
+const ObjectActionMenuScript := preload("res://src/interaction/object_action_menu.gd")
+const ObjectInteractionControllerScript := preload("res://src/interaction/object_interaction_controller.gd")
 const ObjectUtilScript := preload("res://src/objects/object_util.gd")
 const PaintPreviewViewScript := preload("res://src/paint/paint_preview_view.gd")
 const WorldObjectLayerScript := preload("res://src/objects/world_object_layer.gd")
@@ -23,13 +26,16 @@ var _camera_rig
 var _debug_overlay
 var _game_world
 var _hex_grid
+var _hex_overlay
+var _interaction_controller
 var _map_menu
 var _mode_controller
+var _object_action_menu
 var _object_layer
 var _preview_view
 var _world_environment: WorldEnvironment
 var _dir_light: DirectionalLight3D
-var _hover_cell: Dictionary = {}
+var _focused_cell: Dictionary = {}
 var _current_map_name := ""
 var _dragging_right := false
 
@@ -39,14 +45,16 @@ func _ready() -> void:
 	_game_world = GameWorldStateScript.new()
 	_create_world()
 	_create_hex_grid()
+	_create_hex_overlay()
 	_load_default_map()
 	_create_camera()
+	_create_interaction_controller()
 	_create_object_layer()
 	_create_preview()
 	_create_overlay()
 	_create_map_menu()
 	_sync_world_objects()
-	_update_hover()
+	_update_focused_cell()
 	_update_overlay()
 
 
@@ -55,13 +63,17 @@ func _process(_delta: float) -> void:
 		_update_overlay()
 		return
 
-	_update_hover()
+	_update_focused_cell()
 	_update_preview()
 	_update_overlay()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
+		if (event as InputEventKey).keycode == KEY_ESCAPE:
+			_handle_escape()
+			return
+
 		if _handle_map_menu_key(event as InputEventKey):
 			return
 
@@ -82,6 +94,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 		if mouse_button.button_index == MOUSE_BUTTON_LEFT and mouse_button.pressed and mouse_button.ctrl_pressed:
 			_commit_paint()
+			return
+
+		if mouse_button.button_index == MOUSE_BUTTON_LEFT and mouse_button.pressed and _is_interact_mode():
+			_handle_interact_click(mouse_button.position)
 			return
 
 	if event is InputEventMouseMotion and _dragging_right:
@@ -113,15 +129,29 @@ func _create_hex_grid() -> void:
 	_hex_grid.columns = HexGridMath.DEFAULT_COLUMNS
 	_hex_grid.side_length = HexGridMath.DEFAULT_SIDE_LENGTH
 	_hex_grid.stroke_width = HexGridMath.DEFAULT_STROKE_WIDTH
-	_hex_grid.hover_stroke_width = HexGridMath.DEFAULT_HOVER_STROKE_WIDTH
 	add_child(_hex_grid)
 	_hex_grid.rebuild()
+
+
+func _create_hex_overlay() -> void:
+	_hex_overlay = HexInteractionOverlayScript.new()
+	add_child(_hex_overlay)
+	_hex_overlay.configure_grid(
+		_hex_grid.rows,
+		_hex_grid.columns,
+		_hex_grid.side_length,
+		_hex_grid.grid_center
+	)
 
 
 func _create_camera() -> void:
 	_camera_rig = CameraRigScript.new()
 	add_child(_camera_rig)
 	_camera_rig.position = Vector3.ZERO
+
+
+func _create_interaction_controller() -> void:
+	_interaction_controller = ObjectInteractionControllerScript.new()
 
 
 func _create_object_layer() -> void:
@@ -157,8 +187,6 @@ func _create_map_menu() -> void:
 
 func _handle_key(event: InputEventKey) -> void:
 	match event.keycode:
-		KEY_ESCAPE:
-			get_tree().quit()
 		KEY_APOSTROPHE:
 			_cycle_mode()
 		KEY_SEMICOLON:
@@ -190,18 +218,26 @@ func _handle_map_menu_key(event: InputEventKey) -> bool:
 		_toggle_map_menu()
 		return true
 
-	if _is_map_menu_visible() and event.keycode == KEY_ESCAPE:
-		_close_map_menu()
-		return true
-
 	return false
 
 
-func _commit_paint() -> void:
-	if not _is_paint_mode() or _hover_cell.is_empty():
+func _handle_escape() -> void:
+	if _is_map_menu_visible():
+		_close_map_menu()
 		return
 
-	_game_world.paint_current_brush(_hover_cell)
+	if _is_object_action_menu_visible():
+		_close_object_action_menu()
+		return
+
+	get_tree().quit()
+
+
+func _commit_paint() -> void:
+	if not _is_paint_mode() or _focused_cell.is_empty():
+		return
+
+	_game_world.paint_current_brush(_focused_cell)
 	_sync_world_objects()
 
 
@@ -210,6 +246,9 @@ func _sync_world_objects() -> void:
 		return
 
 	_object_layer.sync_from_state(_game_world)
+	if _interaction_controller != null and _interaction_controller.has_selection():
+		if _game_world.get_object(_interaction_controller.get_selected_object_id()) == null:
+			_close_object_action_menu()
 
 
 func _load_default_map() -> Dictionary:
@@ -245,6 +284,7 @@ func _on_map_menu_save_requested(map_name: String) -> void:
 
 
 func _on_map_menu_load_requested(map_name: String) -> void:
+	_close_object_action_menu()
 	var result := MapFileStoreScript.load_user_map_into_world(
 		map_name,
 		_game_world,
@@ -263,6 +303,7 @@ func _on_map_menu_load_requested(map_name: String) -> void:
 
 
 func _on_map_menu_new_requested() -> void:
+	_close_object_action_menu()
 	var result := _load_default_map()
 	if not bool(result.get("ok", false)):
 		_map_menu.set_status(str(result.get("error", "Default map load failed.")), true)
@@ -284,7 +325,8 @@ func _toggle_map_menu() -> void:
 
 func _open_map_menu() -> void:
 	_dragging_right = false
-	_clear_hover()
+	_close_object_action_menu()
+	_clear_focused_cell()
 	if _preview_view != null:
 		_preview_view.hide_preview()
 
@@ -303,14 +345,72 @@ func _is_map_menu_visible() -> bool:
 	return _map_menu != null and _map_menu.is_menu_visible()
 
 
-func _update_hover() -> void:
+func _handle_interact_click(cursor_position: Vector2) -> void:
+	if _interaction_controller == null or _camera_rig == null:
+		_close_object_action_menu()
+		return
+
+	var camera: Camera3D = _camera_rig.get_camera()
+	var pick_result: Dictionary = _interaction_controller.pick_object(camera, cursor_position, _game_world)
+	if not bool(pick_result.get("ok", false)):
+		_close_object_action_menu()
+		return
+
+	var object_id := str(pick_result.get("object_id", ""))
+	var object = _game_world.get_object(object_id) if _game_world != null else null
+	if object == null:
+		_close_object_action_menu()
+		return
+
+	_open_object_action_menu(object, cursor_position)
+
+
+func _open_object_action_menu(object, cursor_position: Vector2) -> void:
+	_close_object_action_menu(false)
+	_object_action_menu = ObjectActionMenuScript.new()
+	add_child(_object_action_menu)
+	_object_action_menu.rotate_requested.connect(Callable(self, "_on_object_menu_rotate_requested"))
+	_object_action_menu.tree_exited.connect(Callable(self, "_on_object_action_menu_tree_exited").bind(_object_action_menu))
+	_object_action_menu.open_for_object(object, cursor_position, get_viewport().get_visible_rect().size)
+
+
+func _close_object_action_menu(clear_selection: bool = true) -> void:
+	var menu = _object_action_menu
+	_object_action_menu = null
+	if menu != null and is_instance_valid(menu):
+		menu.queue_free()
+	if clear_selection and _interaction_controller != null:
+		_interaction_controller.clear_selection()
+
+
+func _on_object_menu_rotate_requested(object_id: String) -> void:
+	if _game_world == null:
+		return
+
+	var rotated_object = _game_world.rotate_object_clockwise(object_id)
+	if rotated_object != null:
+		_sync_world_objects()
+
+
+func _on_object_action_menu_tree_exited(menu) -> void:
+	if _object_action_menu == menu:
+		_object_action_menu = null
+		if _interaction_controller != null:
+			_interaction_controller.clear_selection()
+
+
+func _is_object_action_menu_visible() -> bool:
+	return _object_action_menu != null and is_instance_valid(_object_action_menu)
+
+
+func _update_focused_cell() -> void:
 	if _camera_rig == null or _hex_grid == null:
-		_clear_hover()
+		_clear_focused_cell()
 		return
 
 	var camera: Camera3D = _camera_rig.get_camera()
 	if camera == null:
-		_clear_hover()
+		_clear_focused_cell()
 		return
 
 	var mouse_position: Vector2 = get_viewport().get_mouse_position()
@@ -318,35 +418,46 @@ func _update_hover() -> void:
 	var ray_direction: Vector3 = camera.project_ray_normal(mouse_position)
 
 	if absf(ray_direction.y) < 0.0001:
-		_clear_hover()
+		_clear_focused_cell()
 		return
 
 	var distance: float = -ray_origin.y / ray_direction.y
 	if distance < 0.0:
-		_clear_hover()
+		_clear_focused_cell()
 		return
 
 	var hit_position: Vector3 = ray_origin + ray_direction * distance
 	var local_position: Vector3 = _hex_grid.to_local(hit_position)
-	var cell: Dictionary = _hex_grid.pick_hover(local_position)
+	var cell: Dictionary = _hex_grid.pick_cell_at_local_position(local_position)
 
 	if cell.is_empty():
-		_clear_hover()
+		_clear_focused_cell()
 		return
 
-	if _hover_cell != cell:
-		_hover_cell = cell
-		_hex_grid.set_hover_cell(cell)
+	if _focused_cell != cell:
+		_focused_cell = cell
+		_sync_focused_cell_overlay()
 
 
-func _clear_hover() -> void:
-	if _hover_cell.is_empty():
+func _clear_focused_cell() -> void:
+	if _focused_cell.is_empty():
 		return
 
-	_hover_cell = {}
-	_hex_grid.clear_hover()
+	_focused_cell = {}
+	_sync_focused_cell_overlay()
 	if _preview_view != null:
 		_preview_view.hide_preview()
+
+
+func _sync_focused_cell_overlay() -> void:
+	if _hex_overlay == null:
+		return
+
+	if _focused_cell.is_empty() or not (_is_hex_inspector_mode() or _is_paint_mode()):
+		_hex_overlay.clear_focused_cell()
+		return
+
+	_hex_overlay.set_focused_cell(_focused_cell)
 
 
 func _update_preview() -> void:
@@ -358,15 +469,15 @@ func _update_preview() -> void:
 		return
 
 	var brush: Variant = _game_world.get_active_brush() if _game_world != null else null
-	if brush == null or _hover_cell.is_empty():
+	if brush == null or _focused_cell.is_empty():
 		_preview_view.hide_preview()
 		return
 
-	var brush_size: Vector3 = ObjectUtilScript.value(brush, "size", Vector3(2.0, 6.0, 2.0))
-	var preview_position: Vector3 = _hex_grid.get_cell_world_position(_hover_cell)
+	var render_size: Vector3 = ObjectUtilScript.value(brush, "render_size", Vector3.ONE)
+	var preview_position: Vector3 = _hex_grid.get_cell_world_position(_focused_cell)
 	_preview_view.set_preview(
 		brush,
-		preview_position + Vector3(0.0, brush_size.y * 0.5 + 0.02, 0.0)
+		preview_position + Vector3(0.0, render_size.y * 0.5 + 0.02, 0.0)
 	)
 
 
@@ -388,14 +499,16 @@ func _update_overlay() -> void:
 	var object_count: int = _game_world.get_object_count() if _game_world != null else 0
 	var world_counts: Dictionary = _game_world.get_object_counts() if _game_world != null else {}
 	var mode_snapshot: Dictionary = _mode_controller.get_snapshot() if _mode_controller != null else {}
-	var mode_id: String = str(mode_snapshot.get("mode_id", GameModeControllerScript.MODE_HOVER))
-	var mode_label: String = str(mode_snapshot.get("label", "Hover"))
+	var mode_id: String = str(mode_snapshot.get("mode_id", GameModeControllerScript.MODE_HEX_INSPECTOR))
+	var mode_label: String = str(mode_snapshot.get("label", "Hex Tile Inspector"))
 	var mode_index: int = int(mode_snapshot.get("index", 0))
 	var mode_count: int = int(mode_snapshot.get("count", 1))
 
-	var hover_occupants: Array = []
-	if not _hover_cell.is_empty() and _game_world != null:
-		hover_occupants = _game_world.get_cell_occupants(_hover_cell)
+	var focused_occupants: Array = []
+	if not _focused_cell.is_empty() and _game_world != null:
+		focused_occupants = _game_world.get_cell_occupants(_focused_cell)
+
+	var interaction_snapshot: Dictionary = _interaction_controller.get_debug_snapshot(_game_world) if _interaction_controller != null else {}
 
 	_debug_overlay.set_camera_text(
 		DebugOverlayFormatterScript.format_camera_panel(
@@ -412,13 +525,14 @@ func _update_overlay() -> void:
 			mode_label,
 			mode_index,
 			mode_count,
-			_hover_cell,
-			hover_occupants,
+			_focused_cell,
+			focused_occupants,
 			brush,
 			brush_index,
 			brush_count,
 			paint_rotation_step,
-			paint_yaw_degrees
+			paint_yaw_degrees,
+			interaction_snapshot
 		)
 	)
 	_debug_overlay.set_world_text(
@@ -432,8 +546,18 @@ func _cycle_mode() -> void:
 		return
 
 	_mode_controller.cycle_next()
+	_close_object_action_menu()
+	_sync_focused_cell_overlay()
 	if not _is_paint_mode() and _preview_view != null:
 		_preview_view.hide_preview()
+
+
+func _is_hex_inspector_mode() -> bool:
+	return _mode_controller != null and _mode_controller.is_mode(GameModeControllerScript.MODE_HEX_INSPECTOR)
+
+
+func _is_interact_mode() -> bool:
+	return _mode_controller != null and _mode_controller.is_mode(GameModeControllerScript.MODE_INTERACT)
 
 
 func _is_paint_mode() -> bool:

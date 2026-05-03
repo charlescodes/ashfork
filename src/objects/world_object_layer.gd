@@ -50,7 +50,7 @@ func _upsert_object_view(object) -> void:
 		side_length,
 		grid_center
 	)
-	var object_size: Vector3 = ObjectUtilScript.value(object, "size", Vector3(2.0, 6.0, 2.0))
+	var object_size: Vector3 = ObjectUtilScript.value(object, "render_size", Vector3.ONE)
 	view.call("set_world_position", cell_center + Vector3(0.0, object_size.y * 0.5, 0.0))
 
 

@@ -7,7 +7,7 @@ const DEFAULT_ROWS := 100
 const DEFAULT_COLUMNS := 150
 const DEFAULT_SIDE_LENGTH := 1.0
 const DEFAULT_STROKE_WIDTH := 1.0 / 12.0
-const DEFAULT_HOVER_STROKE_WIDTH := 2.0 / 12.0
+const DEFAULT_FOCUS_STROKE_WIDTH := 2.0 / 12.0
 const DEFAULT_SURFACE_LIFT := 0.01
 
 const HEX_KIND := "hex_tile"
@@ -117,7 +117,7 @@ static func is_cell_in_bounds(cell: Dictionary, rows: int, columns: int) -> bool
 	return row >= 0 and row < rows and column >= 0 and column < columns
 
 
-static func hover_payload(
+static func cell_focus_payload(
 	row: int,
 	column: int,
 	rows: int,

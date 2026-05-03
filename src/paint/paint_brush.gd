@@ -5,7 +5,11 @@ var archetype_id := ""
 var label := ""
 var unique := false
 var gender := "male"
-var size := Vector3(2.0, 6.0, 2.0)
+var visual_id := ""
+var render_kind := ""
+var render_size := Vector3.ONE
+var preview_bounds_size := Vector3.ONE
+var interaction_bounds_size := Vector3.ONE
 var color := Color.WHITE
 var base_yaw_degrees := 0.0
 var rotation_step := 0
@@ -16,7 +20,11 @@ static func create(
 	label: String,
 	unique: bool,
 	gender: String,
-	size: Vector3,
+	visual_id: String,
+	render_kind: String,
+	render_size: Vector3,
+	preview_bounds_size: Vector3,
+	interaction_bounds_size: Vector3,
 	color: Color,
 	base_yaw_degrees: float = 0.0,
 	rotation_step: int = 0
@@ -26,7 +34,11 @@ static func create(
 	brush.label = label
 	brush.unique = unique
 	brush.gender = gender
-	brush.size = size
+	brush.visual_id = visual_id
+	brush.render_kind = render_kind
+	brush.render_size = render_size
+	brush.preview_bounds_size = preview_bounds_size
+	brush.interaction_bounds_size = interaction_bounds_size
 	brush.color = color
 	brush.base_yaw_degrees = base_yaw_degrees
 	brush.rotation_step = rotation_step

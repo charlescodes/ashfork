@@ -7,7 +7,11 @@ var id := ""
 var archetype_id := ""
 var label := ""
 var gender := "male"
-var size := Vector3(2.0, 6.0, 2.0)
+var visual_id := ""
+var render_kind := ""
+var render_size := Vector3.ONE
+var preview_bounds_size := Vector3.ONE
+var interaction_bounds_size := Vector3.ONE
 var color := Color.WHITE
 var unique := false
 var current_cell: Dictionary = {}
@@ -21,7 +25,11 @@ static func create(
 	archetype_id: String,
 	label: String,
 	gender: String,
-	size: Vector3,
+	visual_id: String,
+	render_kind: String,
+	render_size: Vector3,
+	preview_bounds_size: Vector3,
+	interaction_bounds_size: Vector3,
 	color: Color,
 	unique: bool,
 	current_cell: Dictionary,
@@ -34,7 +42,11 @@ static func create(
 	record.archetype_id = archetype_id
 	record.label = label
 	record.gender = gender
-	record.size = size
+	record.visual_id = visual_id
+	record.render_kind = render_kind
+	record.render_size = render_size
+	record.preview_bounds_size = preview_bounds_size
+	record.interaction_bounds_size = interaction_bounds_size
 	record.color = color
 	record.unique = unique
 	record.current_cell = current_cell.duplicate(true)

@@ -72,12 +72,29 @@ func rotate_paint_clockwise() -> int:
 	return set_paint_rotation_step(_paint_rotation_step + 1)
 
 
+func rotate_object(object_id: String, delta_steps: int):
+	var object = get_object(object_id)
+	if object == null:
+		return null
+
+	object.rotation_step = _normalize_rotation_step(int(ObjectUtilScript.value(object, "rotation_step", 0)) + delta_steps)
+	return object
+
+
+func rotate_object_clockwise(object_id: String):
+	return rotate_object(object_id, 1)
+
+
 func get_objects():
 	var objects: Array = []
 	for object_id in _ordered_object_ids:
 		if _objects_by_id.has(object_id):
 			objects.append(_objects_by_id[object_id])
 	return objects
+
+
+func get_object(object_id: String):
+	return _objects_by_id.get(object_id, null)
 
 
 func get_object_counts() -> Dictionary:
@@ -133,7 +150,7 @@ func move_object(object_id: String, cell: Dictionary, rotation_step: int = -1):
 	return object
 
 
-func get_hover_summary(cell: Dictionary) -> String:
+func get_cell_focus_summary(cell: Dictionary) -> String:
 	if cell.is_empty():
 		return "none"
 

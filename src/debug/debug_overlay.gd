@@ -49,10 +49,6 @@ func set_controls_text(text: String) -> void:
 	_set_window_text(WINDOW_CONTROLS, text)
 
 
-func set_hover_text(text: String) -> void:
-	set_mode_text(text)
-
-
 func set_footer_text(text: String) -> void:
 	set_controls_text(text)
 

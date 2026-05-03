@@ -1,13 +1,18 @@
 class_name GameModeController
 extends RefCounted
 
-const MODE_HOVER := "hover"
+const MODE_HEX_INSPECTOR := "hex_inspector"
+const MODE_INTERACT := "interact"
 const MODE_PAINT := "paint"
 
 var _modes: Array[Dictionary] = [
 	{
-		"id": MODE_HOVER,
-		"label": "Hover",
+		"id": MODE_HEX_INSPECTOR,
+		"label": "Hex Tile Inspector",
+	},
+	{
+		"id": MODE_INTERACT,
+		"label": "Interact",
 	},
 	{
 		"id": MODE_PAINT,
@@ -18,11 +23,11 @@ var _index := 0
 
 
 func current_mode_id() -> String:
-	return str(_current_mode().get("id", MODE_HOVER))
+	return str(_current_mode().get("id", MODE_HEX_INSPECTOR))
 
 
 func current_mode_label() -> String:
-	return str(_current_mode().get("label", "Hover"))
+	return str(_current_mode().get("label", "Hex Tile Inspector"))
 
 
 func current_index() -> int:

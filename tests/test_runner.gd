@@ -7,10 +7,15 @@ const DebugOverlayFormatterScript := preload("res://src/debug/debug_overlay_form
 const GameModeControllerScript := preload("res://src/modes/game_mode_controller.gd")
 const GameObjectArchetypeCatalogScript := preload("res://src/objects/game_object_archetype_catalog.gd")
 const GameWorldStateScript := preload("res://src/objects/game_world_state.gd")
+const HexInteractionOverlayScript := preload("res://src/interaction/hex_interaction_overlay.gd")
 const HexGridMathScript := preload("res://src/map/hex_grid_math.gd")
+const InteractionConstantsScript := preload("res://src/interaction/interaction_constants.gd")
 const MapCodecScript := preload("res://src/map/map_codec.gd")
 const MapFileStoreScript := preload("res://src/map/map_file_store.gd")
+const ObjectActionMenuScript := preload("res://src/interaction/object_action_menu.gd")
+const ObjectInteractionControllerScript := preload("res://src/interaction/object_interaction_controller.gd")
 const ObjectUtilScript := preload("res://src/objects/object_util.gd")
+const ObjectVisualLibraryScript := preload("res://src/objects/object_visual_library.gd")
 const PaintedObjectViewScript := preload("res://src/objects/painted_object_view.gd")
 const PaintBrushScript := preload("res://src/paint/paint_brush.gd")
 const PaintBrushPaletteScript := preload("res://src/paint/paint_brush_palette.gd")
@@ -26,21 +31,26 @@ func _init() -> void:
 func _run() -> void:
 	_test_grid_centers_round_trip()
 	_test_grid_world_to_cell_rejects_outside_area()
-	_test_hover_payload_contains_metadata()
+	_test_cell_focus_payload_contains_metadata()
 	_test_camera_state_steps()
 	_test_camera_pan_speed_multiplier()
 	_test_mode_controller_cycles()
+	_test_visual_library_specs()
+	_test_hex_interaction_overlay_focus()
 	_test_brush_palette_cycles()
 	_test_object_archetype_catalog()
 	_test_default_map_loads_pc_only()
 	_test_world_occupancy_and_unique_pc()
 	_test_paint_rotation_state()
+	_test_world_object_rotation_state()
 	_test_map_codec_round_trip()
 	_test_map_codec_defaults_missing_rotation()
 	_test_map_validation_failures_keep_world_unchanged()
 	_test_user_map_save_and_load()
 	_test_painted_object_view_applies_rotation()
 	_test_paint_preview_locked_rotation_and_arrow()
+	_test_object_interaction_controller_candidates()
+	_test_object_action_menu()
 	_test_overlay_formatter()
 	_test_debug_overlay_windows()
 	_test_main_scene_loads()
@@ -94,18 +104,18 @@ func _test_grid_world_to_cell_rejects_outside_area() -> void:
 	_assert_true(outside.is_empty(), "outside point should not resolve to a cell")
 
 
-func _test_hover_payload_contains_metadata() -> void:
+func _test_cell_focus_payload_contains_metadata() -> void:
 	var rows := HexGridMathScript.DEFAULT_ROWS
 	var columns := HexGridMathScript.DEFAULT_COLUMNS
 	var side_length := HexGridMathScript.DEFAULT_SIDE_LENGTH
 	var grid_center := HexGridMathScript.grid_center_offset(rows, columns, side_length)
-	var payload := HexGridMathScript.hover_payload(12, 34, rows, columns, side_length, grid_center, true)
+	var payload := HexGridMathScript.cell_focus_payload(12, 34, rows, columns, side_length, grid_center, true)
 
-	_assert_equal(payload.get("kind"), HexGridMathScript.HEX_KIND, "hover kind")
-	_assert_equal(payload.get("label"), HexGridMathScript.HEX_LABEL, "hover label")
-	_assert_equal(payload.get("row"), 12, "hover row")
-	_assert_equal(payload.get("column"), 34, "hover column")
-	_assert_equal(payload.get("highlighted"), true, "hover highlight flag")
+	_assert_equal(payload.get("kind"), HexGridMathScript.HEX_KIND, "cell focus kind")
+	_assert_equal(payload.get("label"), HexGridMathScript.HEX_LABEL, "cell focus label")
+	_assert_equal(payload.get("row"), 12, "cell focus row")
+	_assert_equal(payload.get("column"), 34, "cell focus column")
+	_assert_equal(payload.get("highlighted"), true, "cell focus highlight flag")
 
 
 func _test_camera_state_steps() -> void:
@@ -143,18 +153,54 @@ func _test_camera_pan_speed_multiplier() -> void:
 func _test_mode_controller_cycles() -> void:
 	var controller := GameModeControllerScript.new()
 
-	_assert_equal(controller.current_mode_id(), GameModeControllerScript.MODE_HOVER, "mode controller starts in hover")
-	_assert_equal(controller.current_mode_label(), "Hover", "hover mode label")
-	_assert_equal(controller.mode_count(), 2, "mode controller has hover and paint")
+	_assert_equal(controller.current_mode_id(), GameModeControllerScript.MODE_HEX_INSPECTOR, "mode controller starts in inspector")
+	_assert_equal(controller.current_mode_label(), "Hex Tile Inspector", "inspector mode label")
+	_assert_equal(controller.mode_count(), 3, "mode controller has inspector, interact, and paint")
 
 	var snapshot: Dictionary = controller.get_snapshot()
-	_assert_equal(snapshot.get("mode_id"), GameModeControllerScript.MODE_HOVER, "mode snapshot includes id")
+	_assert_equal(snapshot.get("mode_id"), GameModeControllerScript.MODE_HEX_INSPECTOR, "mode snapshot includes id")
 	_assert_equal(snapshot.get("index"), 0, "mode snapshot starts at index zero")
-	_assert_equal(snapshot.get("count"), 2, "mode snapshot includes count")
+	_assert_equal(snapshot.get("count"), 3, "mode snapshot includes count")
 
+	_assert_equal(controller.cycle_next(), GameModeControllerScript.MODE_INTERACT, "apostrophe cycle advances to interact")
 	_assert_equal(controller.cycle_next(), GameModeControllerScript.MODE_PAINT, "apostrophe cycle advances to paint")
-	_assert_equal(controller.cycle_next(), GameModeControllerScript.MODE_HOVER, "mode cycling wraps to hover")
+	_assert_equal(controller.cycle_next(), GameModeControllerScript.MODE_HEX_INSPECTOR, "mode cycling wraps to inspector")
 	_assert_equal(controller.cycle_previous(), GameModeControllerScript.MODE_PAINT, "reverse cycling wraps to paint")
+
+
+func _test_visual_library_specs() -> void:
+	var library := ObjectVisualLibraryScript.new()
+	var pc: Dictionary = library.get_spec("pc")
+	_assert_equal(pc.get("visual_id"), "pc", "PC visual id")
+	_assert_equal(pc.get("render_kind"), ObjectVisualLibraryScript.RENDER_KIND_BOX_PLACEHOLDER, "PC render kind")
+	_assert_vector3_approx(pc.get("render_size"), Vector3(2.0, 6.0, 2.0), 0.0001, "PC render size")
+	_assert_vector3_approx(pc.get("preview_bounds_size"), Vector3(2.0, 6.0, 2.0), 0.0001, "PC preview bounds")
+	_assert_vector3_approx(pc.get("interaction_bounds_size"), Vector3(2.0, 6.0, 2.0), 0.0001, "PC interaction bounds")
+
+	var missing: Dictionary = library.get_spec("unknown_visual")
+	_assert_equal(missing.get("visual_id"), ObjectVisualLibraryScript.VISUAL_MISSING, "unknown visual falls back to missing visual")
+	_assert_vector3_approx(missing.get("render_size"), Vector3.ONE, 0.0001, "missing visual render size")
+	_assert_color_approx(missing.get("color"), Color(1.0, 0.0, 0.0), 0.0001, "missing visual is red")
+
+
+func _test_hex_interaction_overlay_focus() -> void:
+	var overlay := HexInteractionOverlayScript.new()
+	overlay.configure_grid(
+		HexGridMathScript.DEFAULT_ROWS,
+		HexGridMathScript.DEFAULT_COLUMNS,
+		HexGridMathScript.DEFAULT_SIDE_LENGTH,
+		HexGridMathScript.grid_center_offset(
+			HexGridMathScript.DEFAULT_ROWS,
+			HexGridMathScript.DEFAULT_COLUMNS,
+			HexGridMathScript.DEFAULT_SIDE_LENGTH
+		)
+	)
+	overlay.set_focused_cell({"row": 4, "column": 5})
+	_assert_equal(overlay.get_focused_cell().get("row"), 4, "overlay stores focused row")
+	_assert_equal(overlay.get_focused_cell().get("column"), 5, "overlay stores focused column")
+	overlay.clear_focused_cell()
+	_assert_true(overlay.get_focused_cell().is_empty(), "overlay clears focused cell")
+	overlay.free()
 
 
 func _test_brush_palette_cycles() -> void:
@@ -180,12 +226,14 @@ func _test_object_archetype_catalog() -> void:
 	var pc: Dictionary = catalog.get_archetype("pc")
 	_assert_equal(pc.get("label"), "PC", "PC archetype label")
 	_assert_equal(pc.get("unique"), true, "PC archetype is unique")
+	_assert_equal(pc.get("visual_id"), "pc", "PC archetype references PC visual")
 
 	var long_wall: Dictionary = catalog.get_archetype("wall_long")
 	_assert_equal(long_wall.get("label"), "Long Wall", "long wall label")
 	_assert_equal(long_wall.get("unique"), false, "long wall is not unique")
 	_assert_equal(long_wall.get("gender"), "", "long wall has no character gender")
-	_assert_vector3_approx(long_wall.get("size"), Vector3(0.5, 8.0, 2.0), 0.0001, "long wall dimensions")
+	_assert_equal(long_wall.get("visual_id"), "wall_long", "long wall visual id")
+	_assert_vector3_approx(long_wall.get("render_size"), Vector3(0.5, 8.0, 2.0), 0.0001, "long wall dimensions")
 	_assert_color_approx(long_wall.get("color"), Color(0.64, 0.48, 0.30), 0.0001, "long wall color")
 	_assert_float_equal(float(long_wall.get("base_yaw_degrees")), 0.0, 0.0001, "long wall base yaw")
 
@@ -193,7 +241,8 @@ func _test_object_archetype_catalog() -> void:
 	_assert_equal(short_wall.get("label"), "Short Wall", "short wall label")
 	_assert_equal(short_wall.get("unique"), false, "short wall is not unique")
 	_assert_equal(short_wall.get("gender"), "", "short wall has no character gender")
-	_assert_vector3_approx(short_wall.get("size"), Vector3(0.5, 8.0, HexGridMathScript.SQRT3), 0.0001, "short wall dimensions")
+	_assert_equal(short_wall.get("visual_id"), "wall_short", "short wall visual id")
+	_assert_vector3_approx(short_wall.get("render_size"), Vector3(0.5, 8.0, HexGridMathScript.SQRT3), 0.0001, "short wall dimensions")
 	_assert_color_approx(short_wall.get("color"), Color(0.64, 0.48, 0.30), 0.0001, "short wall color")
 	_assert_float_equal(float(short_wall.get("base_yaw_degrees")), 90.0, 0.0001, "short wall base yaw")
 
@@ -267,6 +316,21 @@ func _test_paint_rotation_state() -> void:
 	_assert_equal(ObjectUtilScript.value(wall, "archetype_id", ""), "wall_long", "painting after NPC selects long wall")
 	_assert_equal(ObjectUtilScript.value(wall, "rotation_step", -1), 2, "painting wall stores rotation")
 	_assert_equal(str(wall.summary_text()).contains("("), false, "wall summary omits gender text")
+
+
+func _test_world_object_rotation_state() -> void:
+	var world = _make_default_world()
+	var pc = world.get_cell_occupants(GameWorldStateScript.DEFAULT_PC_CELL)[0]
+	var pc_id := str(ObjectUtilScript.value(pc, "id", ""))
+	_assert_equal(world.get_object(pc_id), pc, "world can look up object by id")
+
+	world.rotate_object(pc_id, 5)
+	_assert_equal(ObjectUtilScript.value(pc, "rotation_step", -1), 5, "object rotation wraps backward-equivalent delta")
+	world.rotate_object_clockwise(pc_id)
+	_assert_equal(ObjectUtilScript.value(pc, "rotation_step", -1), 0, "object clockwise rotation wraps to zero")
+
+	var missing = world.rotate_object_clockwise("missing_object")
+	_assert_equal(missing, null, "unknown object rotation is ignored")
 
 
 func _test_map_codec_round_trip() -> void:
@@ -431,6 +495,32 @@ func _test_painted_object_view_applies_rotation() -> void:
 	view.configure(record)
 
 	_assert_float_equal(view.rotation_degrees.y, 150.0, 0.0001, "painted object view applies base yaw and rotation step")
+	var rendered := _find_named_child(view, "RenderedObject") as MeshInstance3D
+	_assert_true(rendered != null, "painted object view includes rendered object mesh")
+	if rendered != null:
+		_assert_vector3_approx((rendered.mesh as BoxMesh).size, Vector3(0.5, 8.0, HexGridMathScript.SQRT3), 0.0001, "painted object uses render size")
+		_assert_color_approx((rendered.material_override as StandardMaterial3D).albedo_color, Color(0.64, 0.48, 0.30), 0.0001, "painted object uses visual color")
+
+	var pick_area := _find_named_child(view, "ObjectPickArea") as Area3D
+	_assert_true(pick_area != null, "painted object view includes pick area")
+	if pick_area != null:
+		_assert_equal(pick_area.get_meta(InteractionConstantsScript.OBJECT_ID_META), "wall_short_1", "pick area stores object id")
+		_assert_equal(pick_area.collision_layer, InteractionConstantsScript.OBJECT_PICK_LAYER, "pick area uses object pick layer")
+
+	var pick_shape := _find_named_child(view, "ObjectPickShape") as CollisionShape3D
+	_assert_true(pick_shape != null, "painted object view includes pick shape")
+	if pick_shape != null:
+		_assert_vector3_approx((pick_shape.shape as BoxShape3D).size, Vector3(0.5, 8.0, HexGridMathScript.SQRT3), 0.0001, "pick shape uses interaction bounds")
+
+	var missing_catalog := GameObjectArchetypeCatalogScript.new()
+	missing_catalog.add_archetype("broken", "Broken", false, "", "not_real")
+	var broken_record: Variant = missing_catalog.create_record("broken_1", "broken", {"row": 1, "column": 2}, 1)
+	var broken_view := PaintedObjectViewScript.new()
+	broken_view.configure(broken_record)
+	var broken_rendered := _find_named_child(broken_view, "RenderedObject") as MeshInstance3D
+	_assert_vector3_approx((broken_rendered.mesh as BoxMesh).size, Vector3.ONE, 0.0001, "missing visual renders as 1x1x1")
+	_assert_color_approx((broken_rendered.material_override as StandardMaterial3D).albedo_color, Color(1.0, 0.0, 0.0), 0.0001, "missing visual renders red")
+	broken_view.free()
 	view.free()
 
 
@@ -444,10 +534,65 @@ func _test_paint_preview_locked_rotation_and_arrow() -> void:
 	_assert_vector3_approx(preview.position, Vector3(1.0, 2.0, 3.0), 0.0001, "preview locks to supplied position")
 	_assert_float_equal(preview.rotation_degrees.y, 150.0, 0.0001, "preview locks to brush yaw")
 	_assert_true(_visible_preview_arrow_count(preview) == 2, "preview shows shaft and cone arrow")
+	var preview_object := _find_named_child(preview, "PreviewObject") as MeshInstance3D
+	_assert_true(preview_object != null and preview_object.visible, "preview renders translucent object")
+	if preview_object != null:
+		_assert_vector3_approx((preview_object.mesh as BoxMesh).size, Vector3(0.5, 8.0, 2.0), 0.0001, "preview object uses render size")
+		var material := preview_object.material_override as StandardMaterial3D
+		_assert_float_equal(material.albedo_color.a, 0.5, 0.0001, "preview object is 50 percent translucent")
+		_assert_equal(material.transparency, BaseMaterial3D.TRANSPARENCY_ALPHA, "preview object uses alpha transparency")
+
+	_assert_true(_visible_yellow_preview_outline_count(preview) == 12, "preview renders yellow bounds outline")
 
 	preview.hide_preview()
 	_assert_true(_visible_preview_arrow_count(preview) == 0, "preview hide hides arrow")
+	_assert_true(preview_object == null or not preview_object.visible, "preview hide hides object mesh")
 	preview.free()
+
+
+func _test_object_interaction_controller_candidates() -> void:
+	var controller := ObjectInteractionControllerScript.new()
+	var nearest: Dictionary = controller.resolve_pick_candidates([
+		{"object_id": "npc_2", "distance": 4.0},
+		{"object_id": "pc_1", "distance": 2.0},
+	], Vector2(10.0, 12.0), false)
+	_assert_true(bool(nearest.get("ok", false)), "interaction controller resolves candidates")
+	_assert_equal(nearest.get("object_id"), "pc_1", "nearest object wins")
+
+	var tied: Dictionary = controller.resolve_pick_candidates([
+		{"object_id": "wall_2", "distance": 3.002},
+		{"object_id": "wall_1", "distance": 3.001},
+	], Vector2(30.0, 40.0), false)
+	_assert_equal(tied.get("object_id"), "wall_1", "tied distance uses deterministic object id ordering")
+	_assert_true(controller.get_last_contention_warning().contains("Object pick contention"), "contention stores warning text")
+	_assert_true(controller.get_last_contention_warning().contains("wall_1"), "contention warning includes selected id")
+
+	var none: Dictionary = controller.resolve_pick_candidates([
+		{"object_id": "", "distance": 1.0},
+	], Vector2.ZERO, false)
+	_assert_equal(none.get("ok"), false, "invalid candidates are ignored")
+
+
+func _test_object_action_menu() -> void:
+	var catalog := GameObjectArchetypeCatalogScript.new()
+	var record: Variant = catalog.create_record("npc_1", "npc", {"row": 1, "column": 2}, 1)
+	var menu := ObjectActionMenuScript.new()
+	var captured := {"object_id": ""}
+	menu.rotate_requested.connect(Callable(self, "_capture_rotate_requested").bind(captured))
+	menu.open_for_object(record, Vector2(1000.0, 800.0), Vector2(320.0, 240.0))
+
+	_assert_equal(menu.get_selected_object_id(), "npc_1", "object action menu stores selected id")
+	_assert_equal(menu.get_title_text(), "NPC 1", "object action menu uses display name")
+	_assert_true(menu.get_menu_position().x <= 320.0, "object action menu clamps x")
+	_assert_true(menu.get_menu_position().y <= 240.0, "object action menu clamps y")
+
+	var rotate_button := _find_button_with_text(menu, "Rotate")
+	_assert_true(rotate_button != null, "object action menu includes rotate button")
+	if rotate_button != null:
+		rotate_button.emit_signal("pressed")
+		_assert_equal(captured.get("object_id"), "npc_1", "rotate button emits selected id")
+		_assert_true(menu.is_queued_for_deletion(), "rotate action closes menu")
+	menu.free()
 
 
 func _test_overlay_formatter() -> void:
@@ -462,8 +607,8 @@ func _test_overlay_formatter() -> void:
 	var paint_mode_text := DebugOverlayFormatterScript.format_mode_panel(
 		GameModeControllerScript.MODE_PAINT,
 		"Paint",
-		1,
 		2,
+		3,
 		{},
 		[],
 		brush,
@@ -472,16 +617,30 @@ func _test_overlay_formatter() -> void:
 		2,
 		120.0
 	)
-	var hover_mode_text := DebugOverlayFormatterScript.format_mode_panel(
-		GameModeControllerScript.MODE_HOVER,
-		"Hover",
+	var inspector_mode_text := DebugOverlayFormatterScript.format_mode_panel(
+		GameModeControllerScript.MODE_HEX_INSPECTOR,
+		"Hex Tile Inspector",
 		0,
-		2,
+		3,
 		{"row": 7, "column": 9},
 		[],
 		brush,
 		0,
 		4
+	)
+	var interact_mode_text := DebugOverlayFormatterScript.format_mode_panel(
+		GameModeControllerScript.MODE_INTERACT,
+		"Interact",
+		1,
+		3,
+		{},
+		[],
+		brush,
+		0,
+		4,
+		0,
+		0.0,
+		{"selected_object_id": "npc_1", "selected_object_name": "NPC 1"}
 	)
 	var world_text := DebugOverlayFormatterScript.format_world_panel(
 		"",
@@ -496,11 +655,13 @@ func _test_overlay_formatter() -> void:
 	_assert_true(paint_mode_text.contains("brush: PC"), "paint mode panel should mention active brush")
 	_assert_true(paint_mode_text.contains("brush slot: 1/4"), "paint mode panel should include brush slot")
 	_assert_true(paint_mode_text.contains("rotation: step 2/5 (120 deg)"), "paint mode panel should include paint rotation")
-	_assert_true(hover_mode_text.contains("hover: row=7 col=9"), "hover mode panel should include coords")
+	_assert_true(inspector_mode_text.contains("cell focus: row=7 col=9"), "inspector mode panel should include coords")
+	_assert_true(interact_mode_text.contains("selected: NPC 1"), "interact mode panel should include selection")
 	_assert_true(world_text.contains("map: default"), "world panel should show default map")
 	_assert_true(world_text.contains("objects: 3"), "world panel should show object count")
 	_assert_true(controls_text.find("\n") != -1, "controls should be multiline")
-	_assert_true(controls_text.contains("' cycle mode"), "controls should mention mode cycle")
+	_assert_true(controls_text.contains("' cycle"), "controls should mention mode cycle")
+	_assert_true(controls_text.contains("LMB object menu"), "controls should mention interact menu")
 	_assert_true(controls_text.contains("Ctrl+M map"), "controls should mention map menu")
 	_assert_true(controls_text.contains("U/O rotate"), "controls should mention paint rotation")
 
@@ -512,7 +673,7 @@ func _test_debug_overlay_windows() -> void:
 	_assert_equal(overlay.is_window_visible(DebugOverlayScript.WINDOW_CAMERA), false, "camera window starts hidden")
 
 	overlay.set_camera_text("Camera\npos")
-	overlay.set_mode_text("Mode\ncurrent: Hover")
+	overlay.set_mode_text("Mode\ncurrent: Hex Tile Inspector")
 	overlay.set_world_text("World\nobjects: 1")
 	overlay.set_controls_text("Controls")
 
@@ -547,15 +708,27 @@ func _test_main_scene_loads() -> void:
 
 
 func _make_brush(archetype_id: String, label: String, unique: bool, base_yaw_degrees: float = 0.0):
-	return PaintBrushScript.create(
-		archetype_id,
-		label,
-		unique,
-		"male",
-		Vector3(2.0, 6.0, 2.0),
-		Color.WHITE,
-		base_yaw_degrees
-	)
+	var catalog := GameObjectArchetypeCatalogScript.new()
+	var brush = catalog.create_brush(archetype_id)
+	if brush == null:
+		var missing: Dictionary = ObjectVisualLibraryScript.new().get_spec(ObjectVisualLibraryScript.VISUAL_MISSING)
+		brush = PaintBrushScript.create(
+			archetype_id,
+			label,
+			unique,
+			"male",
+			str(missing.get("visual_id", "")),
+			str(missing.get("render_kind", "")),
+			missing.get("render_size", Vector3.ONE),
+			missing.get("preview_bounds_size", Vector3.ONE),
+			missing.get("interaction_bounds_size", Vector3.ONE),
+			missing.get("color", Color.WHITE),
+			base_yaw_degrees
+		)
+	brush.label = label
+	brush.unique = unique
+	brush.base_yaw_degrees = base_yaw_degrees
+	return brush
 
 
 func _make_default_world():
@@ -612,6 +785,50 @@ func _visible_preview_arrow_count(preview: Node) -> int:
 			count += 1
 
 	return count
+
+
+func _visible_yellow_preview_outline_count(preview: Node) -> int:
+	var count := 0
+	for child in preview.get_children():
+		if not (child is MeshInstance3D):
+			continue
+
+		var mesh_child := child as MeshInstance3D
+		if not mesh_child.visible:
+			continue
+		var material := mesh_child.material_override as StandardMaterial3D
+		if material != null and material.albedo_color == Color.YELLOW:
+			count += 1
+
+	return count
+
+
+func _find_named_child(root: Node, child_name: String) -> Node:
+	if root.name == child_name:
+		return root
+
+	for child in root.get_children():
+		var found := _find_named_child(child, child_name)
+		if found != null:
+			return found
+
+	return null
+
+
+func _find_button_with_text(root: Node, text: String) -> Button:
+	if root is Button and (root as Button).text == text:
+		return root as Button
+
+	for child in root.get_children():
+		var found := _find_button_with_text(child, text)
+		if found != null:
+			return found
+
+	return null
+
+
+func _capture_rotate_requested(object_id: String, capture: Dictionary) -> void:
+	capture["object_id"] = object_id
 
 
 func _assert_cell_equal(cell: Dictionary, row: int, column: int, label: String) -> void:

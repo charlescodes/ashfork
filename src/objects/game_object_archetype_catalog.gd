@@ -2,54 +2,44 @@ class_name GameObjectArchetypeCatalog
 extends RefCounted
 
 const GameObjectRecordScript := preload("res://src/objects/game_object_record.gd")
+const ObjectVisualLibraryScript := preload("res://src/objects/object_visual_library.gd")
 const PaintBrushPaletteScript := preload("res://src/paint/paint_brush_palette.gd")
 const PaintBrushScript := preload("res://src/paint/paint_brush.gd")
 
-const SQRT3 := 1.7320508075688772
-const WALL_COLOR := Color(0.64, 0.48, 0.30)
-const WALL_HEIGHT_FEET := 8.0
-const WALL_WIDTH_FEET := 0.5
-const WALL_LONG_LENGTH_FEET := 2.0
-const WALL_SHORT_LENGTH_FEET := SQRT3
-
 var _archetypes: Dictionary = {}
 var _ordered_ids: Array[String] = []
+var _visual_library
 
 
-func _init() -> void:
+func _init(visual_library = null) -> void:
+	_visual_library = visual_library if visual_library != null else ObjectVisualLibraryScript.new()
 	add_archetype(
 		"pc",
 		"PC",
 		true,
 		"male",
-		Vector3(2.0, 6.0, 2.0),
-		Color(0.55, 0.75, 1.0)
+		"pc"
 	)
 	add_archetype(
 		"npc",
 		"NPC",
 		false,
 		"male",
-		Vector3(2.0, 6.0, 2.0),
-		Color(0.55, 0.55, 0.55)
+		"npc"
 	)
 	add_archetype(
 		"wall_long",
 		"Long Wall",
 		false,
 		"",
-		Vector3(WALL_WIDTH_FEET, WALL_HEIGHT_FEET, WALL_LONG_LENGTH_FEET),
-		WALL_COLOR,
-		0.0
+		"wall_long"
 	)
 	add_archetype(
 		"wall_short",
 		"Short Wall",
 		false,
 		"",
-		Vector3(WALL_WIDTH_FEET, WALL_HEIGHT_FEET, WALL_SHORT_LENGTH_FEET),
-		WALL_COLOR,
-		90.0
+		"wall_short"
 	)
 
 
@@ -58,9 +48,7 @@ func add_archetype(
 	label: String,
 	unique: bool,
 	gender: String,
-	size: Vector3,
-	color: Color,
-	base_yaw_degrees: float = 0.0
+	visual_id: String
 ) -> void:
 	if archetype_id == "":
 		return
@@ -73,9 +61,7 @@ func add_archetype(
 		"label": label,
 		"unique": unique,
 		"gender": gender,
-		"size": size,
-		"color": color,
-		"base_yaw_degrees": base_yaw_degrees,
+		"visual_id": visual_id,
 	}
 
 
@@ -87,7 +73,14 @@ func get_archetype(archetype_id: String) -> Dictionary:
 	if not _archetypes.has(archetype_id):
 		return {}
 
-	return (_archetypes[archetype_id] as Dictionary).duplicate(true)
+	var archetype := (_archetypes[archetype_id] as Dictionary).duplicate(true)
+	var visual := _visual_spec_for_archetype(archetype)
+	_apply_visual_spec(archetype, visual)
+	return archetype
+
+
+func get_visual_library():
+	return _visual_library
 
 
 func ordered_ids() -> PackedStringArray:
@@ -114,7 +107,11 @@ func create_brush(archetype_id: String):
 		str(archetype.get("label", "")),
 		bool(archetype.get("unique", false)),
 		str(archetype.get("gender", "male")),
-		archetype.get("size", Vector3(2.0, 6.0, 2.0)),
+		str(archetype.get("visual_id", "")),
+		str(archetype.get("render_kind", "")),
+		archetype.get("render_size", Vector3.ONE),
+		archetype.get("preview_bounds_size", Vector3.ONE),
+		archetype.get("interaction_bounds_size", Vector3.ONE),
 		archetype.get("color", Color.WHITE),
 		float(archetype.get("base_yaw_degrees", 0.0))
 	)
@@ -136,7 +133,11 @@ func create_record(
 		archetype_id,
 		str(archetype.get("label", "")),
 		str(archetype.get("gender", "male")),
-		archetype.get("size", Vector3(2.0, 6.0, 2.0)),
+		str(archetype.get("visual_id", "")),
+		str(archetype.get("render_kind", "")),
+		archetype.get("render_size", Vector3.ONE),
+		archetype.get("preview_bounds_size", Vector3.ONE),
+		archetype.get("interaction_bounds_size", Vector3.ONE),
 		archetype.get("color", Color.WHITE),
 		bool(archetype.get("unique", false)),
 		current_cell,
@@ -144,3 +145,27 @@ func create_record(
 		float(archetype.get("base_yaw_degrees", 0.0)),
 		rotation_step
 	)
+
+
+func _visual_spec_for_archetype(archetype: Dictionary) -> Dictionary:
+	var visual_id := str(archetype.get("visual_id", ""))
+	if _visual_library == null:
+		return {}
+
+	if not _visual_library.has_visual(visual_id):
+		push_warning("Archetype '%s' references missing visual '%s'; using missing_visual." % [
+			str(archetype.get("archetype_id", "")),
+			visual_id,
+		])
+
+	return _visual_library.get_spec(visual_id)
+
+
+func _apply_visual_spec(archetype: Dictionary, visual: Dictionary) -> void:
+	archetype["visual_id"] = str(visual.get("visual_id", ObjectVisualLibraryScript.VISUAL_MISSING))
+	archetype["render_kind"] = str(visual.get("render_kind", ObjectVisualLibraryScript.RENDER_KIND_BOX_PLACEHOLDER))
+	archetype["render_size"] = visual.get("render_size", Vector3.ONE)
+	archetype["preview_bounds_size"] = visual.get("preview_bounds_size", Vector3.ONE)
+	archetype["interaction_bounds_size"] = visual.get("interaction_bounds_size", Vector3.ONE)
+	archetype["color"] = visual.get("color", Color(1.0, 0.0, 0.0))
+	archetype["base_yaw_degrees"] = float(visual.get("base_yaw_degrees", 0.0))

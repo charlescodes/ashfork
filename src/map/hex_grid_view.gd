@@ -5,13 +5,10 @@ extends Node3D
 @export var columns := HexGridMath.DEFAULT_COLUMNS
 @export var side_length := HexGridMath.DEFAULT_SIDE_LENGTH
 @export var stroke_width := HexGridMath.DEFAULT_STROKE_WIDTH
-@export var hover_stroke_width := HexGridMath.DEFAULT_HOVER_STROKE_WIDTH
 
 var grid_center := Vector3.ZERO
 
 var _base_mesh: MeshInstance3D
-var _hover_mesh: MeshInstance3D
-var _hover_cell := {"row": -1, "column": -1}
 var _has_rebuilt := false
 
 
@@ -25,35 +22,10 @@ func rebuild() -> void:
 	_ensure_nodes()
 	grid_center = HexGridMath.grid_center_offset(rows, columns, side_length)
 	_base_mesh.mesh = _build_mesh_for_grid(stroke_width, Color.BLACK, grid_center)
-	_hover_mesh.mesh = null
-	_hover_cell = {"row": -1, "column": -1}
 	_has_rebuilt = true
 
 
-func set_hover_cell(cell: Dictionary) -> void:
-	if cell.is_empty():
-		clear_hover()
-		return
-
-	if _hover_cell == cell:
-		return
-
-	_hover_cell = {
-		"row": int(cell["row"]),
-		"column": int(cell["column"]),
-	}
-	_hover_mesh.mesh = _build_mesh_for_cell(_hover_cell, hover_stroke_width, Color.YELLOW, grid_center)
-
-
-func clear_hover() -> void:
-	if _hover_cell.is_empty() or _hover_cell["row"] == -1:
-		return
-
-	_hover_cell = {"row": -1, "column": -1}
-	_hover_mesh.mesh = null
-
-
-func pick_hover(local_position: Vector3) -> Dictionary:
+func pick_cell_at_local_position(local_position: Vector3) -> Dictionary:
 	return HexGridMath.world_to_cell(local_position, rows, columns, side_length, grid_center)
 
 
@@ -71,11 +43,11 @@ func get_cell_world_position(cell: Dictionary) -> Vector3:
 	)
 
 
-func get_hover_payload(cell: Dictionary, highlighted: bool) -> Dictionary:
+func get_cell_focus_payload(cell: Dictionary, highlighted: bool) -> Dictionary:
 	if cell.is_empty():
 		return {}
 
-	return HexGridMath.hover_payload(
+	return HexGridMath.cell_focus_payload(
 		int(cell["row"]),
 		int(cell["column"]),
 		rows,
@@ -91,11 +63,6 @@ func _ensure_nodes() -> void:
 		_base_mesh = MeshInstance3D.new()
 		_base_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_base_mesh)
-
-	if _hover_mesh == null:
-		_hover_mesh = MeshInstance3D.new()
-		_hover_mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_hover_mesh)
 
 
 func _build_mesh_for_grid(thickness: float, color: Color, offset: Vector3) -> Mesh:
