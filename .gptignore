@@ -1,7 +1,7 @@
 # --- DEFAULT IGNORES (Always Ignore) ---
 .godot/
 *.import
-*.uid
+*.gd.uid
 icon.png
 icon.svg
 
